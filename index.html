@@ -1,0 +1,197 @@
+
+const http = require("http");
+
+const PORT = process.env.PORT || 3000;
+const API_KEY = process.env.AI_API_KEY;
+const API_URL = process.env.AI_API_URL;
+const MODEL = process.env.AI_MODEL;
+
+const html = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GMAXI AI ULTRA</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090b14;color:white;font-family:Arial}
+header{height:68px;padding:15px 20px;border-bottom:1px solid #292d40;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:24px;font-weight:bold;color:#a78bfa}
+.online{font-size:12px;color:#65e6a4}
+main{max-width:850px;margin:auto;padding:20px 15px 120px}
+.hero{text-align:center;padding:45px 0 25px}
+.orb{width:85px;height:85px;margin:auto;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#a78bfa 15%,#5935b5 60%,#17102e);box-shadow:0 0 55px #8557ef66}
+h1{font-size:30px;margin:20px 0 8px}
+.sub{color:#9298ad;line-height:1.7}
+.tools{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:25px 0}
+.tool{background:#151a29;border:1px solid #30344b;border-radius:15px;padding:17px;color:white;text-align:right}
+.tool b{display:block;margin-bottom:8px}
+.tool small{color:#9ba1b5}
+#chat{display:flex;flex-direction:column;gap:14px}
+.msg{padding:15px 17px;border-radius:16px;max-width:90%;white-space:pre-wrap;line-height:1.8}
+.user{align-self:flex-start;background:#49317d}
+.bot{align-self:flex-end;background:#1b2030}
+.composer{position:fixed;bottom:0;left:0;right:0;padding:13px;background:#090b14;border-top:1px solid #292d40}
+.inputbox{max-width:800px;margin:auto;display:flex;gap:8px;background:#171c2c;padding:9px;border:1px solid #383d56;border-radius:17px}
+input{flex:1;min-width:0;background:none;border:0;outline:none;color:white;padding:12px;font-size:15px}
+button{border:0;border-radius:12px;background:#8658ec;color:white;padding:12px 17px;font-weight:bold}
+button:disabled{opacity:.5}
+.note{text-align:center;color:#7f879d;font-size:11px;margin-top:10px}
+@media(min-width:600px){.tools{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">GMAXI AI</div>
+<div class="online">● ONLINE</div>
+</header>
+<main>
+<section class="hero" id="hero">
+<div class="orb"></div>
+<h1>مرحباً بك في GMAXI</h1>
+<div class="sub">عقلك الذكي الجديد.<br>اسأل، اكتشف، ابتكر.</div>
+</section>
+<section class="tools">
+<div class="tool"><b>🧠 الذكاء</b><small>المحادثة والتحليل</small></div>
+<div class="tool"><b>🎨 الصور</b><small>إنشاء الصور</small></div>
+<div class="tool"><b>🎬 الفيديو</b><small>إنشاء الفيديو</small></div>
+<div class="tool"><b>🎵 الموسيقى</b><small>إنشاء الموسيقى</small></div>
+</section>
+<section id="chat"></section>
+</main>
+<div class="composer">
+<div class="inputbox">
+<input id="prompt" placeholder="اسأل GMAXI أي شيء..." autocomplete="off">
+<button id="send" onclick="sendMessage()">إرسال ↑</button>
+</div>
+<div class="note">GMAXI AI ULTRA • مساعد ذكي</div>
+</div>
+<script>
+const chat=document.getElementById("chat");
+const input=document.getElementById("prompt");
+const send=document.getElementById("send");
+let history=[];
+
+function addMessage(text,cls){
+ const el=document.createElement("div");
+ el.className="msg "+cls;
+ el.textContent=text;
+ chat.appendChild(el);
+ window.scrollTo(0,document.body.scrollHeight);
+ return el;
+}
+
+async function sendMessage(){
+ const question=input.value.trim();
+ if(!question || send.disabled)return;
+ document.getElementById("hero").style.display="none";
+ addMessage(question,"user");
+ input.value="";
+ send.disabled=true;
+ send.textContent="...";
+ const answer=addMessage("يفكر GMAXI الآن...","bot");
+ try{
+  const response=await fetch("/api/chat",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({message:question,history})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||"تعذر الاتصال");
+  answer.textContent=data.reply;
+  history.push({role:"user",content:question});
+  history.push({role:"assistant",content:data.reply});
+  history=history.slice(-20);
+ }catch(e){
+  answer.textContent="تعذر الحصول على إجابة: "+e.message;
+ }
+ send.disabled=false;
+ send.textContent="إرسال ↑";
+ input.focus();
+}
+input.addEventListener("keydown",e=>{
+ if(e.key==="Enter")sendMessage();
+});
+</script>
+</body>
+</html>`;
+
+const server = http.createServer(async (req, res) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+
+  if (req.method === "GET" && req.url === "/") {
+    res.writeHead(200, {"Content-Type":"text/html; charset=utf-8"});
+    return res.end(html);
+  }
+
+  if (req.method === "POST" && req.url === "/api/chat") {
+    let body = "";
+    req.on("data", chunk => {
+      body += chunk;
+      if(body.length > 50000) req.destroy();
+    });
+
+    req.on("end", async () => {
+      try {
+        if (!API_KEY || !API_URL || !MODEL) {
+          throw new Error("لم يتم إعداد محرك الذكاء الاصطناعي بعد.");
+        }
+
+        const data = JSON.parse(body);
+        if(typeof data.message !== "string" || !data.message.trim()) {
+          throw new Error("اكتب سؤالاً صحيحاً.");
+        }
+
+        const history = Array.isArray(data.history)
+          ? data.history.slice(-20).filter(m =>
+              ["user","assistant"].includes(m.role) &&
+              typeof m.content === "string"
+            )
+          : [];
+
+        const result = await fetch(API_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type":"application/json",
+            "Authorization":"Bearer "+API_KEY
+          },
+          body: JSON.stringify({
+            model: MODEL,
+            messages: [
+              {
+                role:"system",
+                content:"أنت GMAXI AI، مساعد ذكي ومفيد. أجب باللغة التي يستخدمها الشخص، وكن دقيقاً وواضحاً."
+              },
+              ...history,
+              {role:"user",content:data.message}
+            ]
+          })
+        });
+
+        const output = await result.json();
+
+        if(!result.ok) {
+          throw new Error("خدمة الذكاء الاصطناعي لم تقبل الطلب.");
+        }
+
+        const reply = output.choices?.[0]?.message?.content;
+        if(!reply) throw new Error("لم يصل رد صالح من المحرك.");
+
+        res.writeHead(200,{"Content-Type":"application/json; charset=utf-8"});
+        res.end(JSON.stringify({reply}));
+
+      } catch(error) {
+        res.writeHead(500,{"Content-Type":"application/json; charset=utf-8"});
+        res.end(JSON.stringify({error:error.message}));
+      }
+    });
+    return;
+  }
+
+  res.writeHead(404);
+  res.end("Not found");
+});
+
+server.listen(PORT, () => {
+  console.log("GMAXI AI running on port "+PORT);
+});
